@@ -11,15 +11,32 @@ longer than ~15 digits
 
 Requirements: odin, raylib
 
-Instalation
+## Instalation
 
-```
-odin build .
-```
+### Linux
+
+#### From source
+
+1. Install odin language and raylib (or use `nix develop .` with flake provided
+   in repo)
+
+2. Copy this repo `git clone https://github.com/Bejmach/calc.git && cd calc`
+
+3. Build the executable `odin build .`
+
+4. Optional, pipe it to command for copying output, like wl-copy on wayland. See
+   example in wl-clipboard-copy.sh
 
 and add to path
 
 I will finish nixos flake soon to allow for adding it to inputs probably
+
+### Other OS
+
+I dont use other systems to test it, so I would appreciate it if someone could
+test how to do it. If I were to guess, install odin lang, use odin build ., add
+to path, if you know how to write script for windows to copy output of command I
+also would appreciate code for if
 
 If you found some operation that should work but doesn't, run
 `calc --debug --headless "<func>"` and send an issue with provided function and
