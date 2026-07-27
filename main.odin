@@ -8,6 +8,8 @@ import "core:mem"
 import "core:os"
 import "core:strings"
 
+import "editor"
+
 import rl "vendor:raylib"
 
 EditMode :: enum {
@@ -23,7 +25,8 @@ print_help :: proc() {
 		"-h, --help                     Prints this message",
 		"-d, --debug                    Prints debug messages",
 		"-H, --headless \"<func>\"	       Runs program in headless mode",
-		"-p, --path						Prints filepath, that is expected for configuration"
+		"-p, --path                     Prints filepath, that is expected for configuration",
+		"-c, --copy                     Copies result to clipboard (works for some setups, exeptions: wayland)",
 	}
 
 	for line in print_arr {
@@ -31,7 +34,7 @@ print_help :: proc() {
 	}
 }
 
-print_path :: proc(){
+print_path :: proc() {
 	conf_file, conf_ok := get_config_file_path("calc.ini")
 	customs_file, ok := get_config_file_path("customs.json")
 	fmt.println("Config file:", conf_file)
@@ -60,6 +63,7 @@ main :: proc() {
 	headless := false
 	h_func := ""
 	debug := false
+	os_copy := false
 
 	for cur_arg := 1; cur_arg < len(args); cur_arg += 1 {
 		arg := args[cur_arg]
@@ -83,7 +87,9 @@ main :: proc() {
 				fmt.println("Example usage: calc -h \"2+2\"")
 				return
 			}
-				case:
+		case "-c", "--copy":
+			os_copy = true
+		case:
 			fmt.printfln("Option %s is not supported", arg)
 		}
 	}
@@ -101,7 +107,7 @@ main :: proc() {
 		{255, 255, 255, 255},
 		{0, 0, 0, 255},
 		{255, 255, 255, 255},
-		100
+		100,
 	}
 
 	conf_file, conf_ok := get_config_file_path("calc.ini")
@@ -116,7 +122,7 @@ main :: proc() {
 
 	customs: CustomData
 	customs_file, ok := get_config_file_path("customs.json")
-	if ok{
+	if ok {
 		load_custom_functions(customs_file, &customs)
 		delete(customs_file)
 	}
@@ -125,12 +131,12 @@ main :: proc() {
 	if headless {
 		run_headless(h_func, &customs, &c, debug)
 	} else {
-		run_gui(&customs, &c, debug)
+		run_gui(&customs, &c, os_copy, debug)
 	}
 	free_all(context.temp_allocator)
 }
 
-run_headless :: proc(func: string, customs: ^CustomData, config: ^Config, debug: bool) {
+run_headless :: proc(func: string, customs: ^CustomData, config: ^Config, debug := false) {
 	f_clone := strings.clone(func, context.temp_allocator)
 	result, ok := solve(f_clone, config.max_depth, customs, debug)
 
@@ -143,7 +149,7 @@ run_headless :: proc(func: string, customs: ^CustomData, config: ^Config, debug:
 	}
 }
 
-run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
+run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug := false) {
 	// Default config
 
 	result: string
@@ -152,10 +158,9 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
 
 	ok: bool = false
 
-	cur_func := [dynamic]u8{0}
-	defer delete(cur_func)
+	buffer := editor.gb_make()
+	defer editor.gb_destroy(&buffer)
 	parsed_func: string
-	cursor := 0
 
 	exitWindowRequested: bool = false
 	exitWindow: bool = false
@@ -177,6 +182,8 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
 	rl.InitWindow(config.width, config.height, "calc")
 	rl.SetExitKey(.ESCAPE)
 
+	rl.SetClipboardText("test")
+
 	rl.SetTargetFPS(config.fps)
 	for (!exitWindow) {
 
@@ -197,12 +204,42 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
 		}
 
 		if rl.IsKeyPressed(.LEFT) {
-			cursor = math.clamp(cursor - 1, 0, len(cur_func) - 1)
-			measured_text = parsed_func[0:cursor]
+			if rl.IsKeyDown(.LEFT_CONTROL) {
+				should_break := false
+				for buffer.gap_start > 0 {
+					switch buffer.data[buffer.gap_start - 1] {
+					case '+', '-', '*', '/', ',', '.', '(', ')', '<', '>':
+						should_break = true
+					case:
+						editor.gb_move_left(&buffer)
+					}
+					if should_break {
+						break
+					}
+				}
+			} else {
+				editor.gb_move_left(&buffer)
+			}
+			measured_text = parsed_func[0:buffer.gap_start]
 		}
 		if rl.IsKeyPressed(.RIGHT) {
-			cursor = math.clamp(cursor + 1, 0, len(cur_func) - 1)
-			measured_text = parsed_func[0:cursor]
+			if rl.IsKeyDown(.LEFT_CONTROL) {
+				should_break := false
+				for buffer.gap_end < len(buffer.data) {
+					switch buffer.data[buffer.gap_start - 1] {
+					case '+', '-', '*', '/', ',', '.', '(', ')', '<', '>':
+						should_break = true
+					case:
+						editor.gb_move_right(&buffer)
+					}
+					if should_break {
+						break
+					}
+				}
+			} else {
+				editor.gb_move_right(&buffer)
+			}
+			measured_text = parsed_func[0:buffer.gap_start]
 		}
 		char: rune = rl.GetCharPressed()
 
@@ -211,36 +248,69 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
 				if char >= 32 && char <= 125 {
 					switch edit_mode {
 					case .Append:
-						inject_at(&cur_func, cursor, u8(char))
+						editor.gb_write(&buffer, u8(char))
 					case .Replace:
-						if cursor == len(cur_func) - 1 {
-							inject_at(&cur_func, cursor, u8(char))
-						} else {
-							cur_func[cursor] = u8(char)
-						}
+						editor.gb_erase(&buffer)
+						editor.gb_write(&buffer, u8(char))
 					}
-
-					cursor += 1
 				}
 				char = rl.GetCharPressed()
 			}
 
-			parsed_func = transmute(string)cur_func[:len(cur_func) - 1]
+			free_all(context.temp_allocator)
+
+			data_l, data_r := editor.gb_return(&buffer)
+
+			b := strings.builder_make()
+			defer strings.builder_destroy(&b)
+			strings.write_bytes(&b, data_l)
+			strings.write_bytes(&b, data_r)
+
+			parsed_func = strings.clone(strings.to_string(b), context.temp_allocator)
 
 			f_clone := strings.clone(parsed_func)
 			defer delete(f_clone)
 			all: bool
-			
-			free_all(context.temp_allocator)
+
 			result, ok = solve(f_clone, config.max_depth, customs, debug)
 
 			//fmt.println(result)
 			if ok {
 				result = strip_zeros(result)
 			}
-			measured_text = parsed_func[0:cursor]
+			measured_text = parsed_func[0:buffer.gap_start]
 
 			//fmt.println(result)
+		}
+
+		if rl.IsKeyPressed(.V) {
+			if rl.IsKeyDown(.LEFT_CONTROL) {
+				paste := string(rl.GetClipboardText())
+				editor.gb_write(&buffer, paste)
+
+				free_all(context.temp_allocator)
+
+				data_l, data_r := editor.gb_return(&buffer)
+
+				b := strings.builder_make()
+				defer strings.builder_destroy(&b)
+				strings.write_bytes(&b, data_l)
+				strings.write_bytes(&b, data_r)
+
+				parsed_func = strings.clone(strings.to_string(b), context.temp_allocator)
+
+				f_clone := strings.clone(parsed_func)
+				defer delete(f_clone)
+				all: bool
+
+				result, ok = solve(f_clone, config.max_depth, customs, debug)
+
+				//fmt.println(result)
+				if ok {
+					result = strip_zeros(result)
+				}
+				measured_text = parsed_func[0:buffer.gap_start]
+			}
 		}
 
 		if rl.IsKeyDown(.BACKSPACE) {
@@ -254,22 +324,29 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
 
 			if allow_use {
 				is_backspace_pressed = true
-				if len(cur_func) > 1 && cursor > 0 {
-					ordered_remove(&cur_func, cursor - 1)
-					cursor -= 1
+				if buffer.gap_start > 0 {
+					editor.gb_erase(&buffer)
 
-					parsed_func = transmute(string)cur_func[:len(cur_func) - 1]
+					free_all(context.temp_allocator)
+
+					data_l, data_r := editor.gb_return(&buffer)
+
+					b := strings.builder_make()
+					defer strings.builder_destroy(&b)
+					strings.write_bytes(&b, data_l)
+					strings.write_bytes(&b, data_r)
+
+					parsed_func = strings.clone(strings.to_string(b), context.temp_allocator)
 
 					f_clone := strings.clone(parsed_func)
 					defer delete(f_clone)
 					all: bool
 
-					free_all(context.temp_allocator)
 					result, ok = solve(f_clone, config.max_depth, customs, debug)
 					if ok {
 						result = strip_zeros(result)
 					}
-					measured_text = parsed_func[0:cursor]
+					measured_text = parsed_func[0:buffer.gap_start]
 
 					//fmt.println(result)
 				}
@@ -281,7 +358,12 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
 
 		if rl.IsKeyPressed(.ENTER) {
 			if ok {
-				fmt.print(result)
+				if os_copy{
+					clone := strings.clone_to_cstring(result, context.temp_allocator)
+					rl.SetClipboardText(clone)
+				} else {
+					fmt.println(result)
+				}
 
 				exitWindow = true
 			}
@@ -294,7 +376,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
 
 		rl.DrawRectangleRec(text_box, config.input_color)
 		rl.DrawText(
-			cstring(raw_data(cur_func)),
+			strings.clone_to_cstring(parsed_func, context.temp_allocator),
 			i32(text_box.x) + 5,
 			i32(text_box.y) + 8,
 			config.func_font_size,
@@ -307,7 +389,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
 			defer delete(cstr_measured)
 			offset_x := rl.MeasureText(cstr_measured, config.func_font_size)
 
-			if cursor == 0 {
+			if buffer.gap_start == 0 {
 				offset_x -= 4
 			}
 
@@ -315,7 +397,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
 
 			switch edit_mode {
 			case .Append:
-				if cursor < len(parsed_func) {
+				if buffer.gap_end < len(buffer.data) {
 					cursor_rect = rl.Rectangle {
 						text_box.x + f32(offset_x) + 6,
 						text_box.y + (text_box.height * 0.1),
@@ -331,8 +413,8 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, debug: bool) {
 					}
 				}
 			case .Replace:
-				if cursor < len(parsed_func) {
-					current_char := parsed_func[cursor:cursor + 1]
+				if buffer.gap_end < len(buffer.data) {
+					current_char := buffer.data[buffer.gap_start:buffer.gap_start + 1]
 					str_char := string(current_char)
 					measured_char := strings.clone_to_cstring(str_char)
 
