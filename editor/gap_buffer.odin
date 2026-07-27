@@ -8,15 +8,19 @@ GapBuffer :: struct{
 	gap_end: int,
 }
 
-gb_make :: proc(capacity := 32, allocator := context.allocator) -> GapBuffer{
+gb_make :: proc(capacity := 32, allocator := context.allocator) -> ^GapBuffer{
 	capacity := math.max(capacity, 1)
 	data := make([]u8, capacity, allocator)
 
-	return GapBuffer{data, 0, capacity}
+	buffer := new(GapBuffer)
+	buffer^ = GapBuffer{data, 0, capacity}
+
+	return buffer
 }
 
 gb_destroy :: proc(gb: ^GapBuffer){
 	delete(gb.data)
+	free(gb)
 }
 
 gb_gap_size :: proc(gb: ^GapBuffer) -> int{
@@ -55,6 +59,16 @@ gb_return :: proc(gb: ^GapBuffer) -> (left: []u8, right: []u8){
 	return gb.data[:gb.gap_start], gb.data[gb.gap_end:]
 }
 
+gb_get :: proc(gb: ^GapBuffer, id: int) -> (result: u8, succes: bool){
+	if id < 0 || id >= gb_length(gb){
+		return 0, false
+	}
+	if id < gb.gap_start{
+		return gb.data[id], true
+	}
+	return gb.data[id + gb_gap_size(gb)], true
+}
+
 gb_write :: proc{
 	gb_write_str,
 	gb_write_byte,
@@ -75,9 +89,14 @@ gb_write_byte :: proc(gb: ^GapBuffer, byte: u8){
 	gb.gap_start += 1
 }
 
-gb_erase :: proc(gb: ^GapBuffer){
+gb_delete_left :: proc(gb: ^GapBuffer){
 	if gb.gap_start > 0{
 		gb.gap_start -= 1
+	}
+}
+gb_delete_right :: proc(gb: ^GapBuffer){
+	if gb.gap_end < len(gb.data){
+		gb.gap_end += 1
 	}
 }
 

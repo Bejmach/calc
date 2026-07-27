@@ -158,8 +158,8 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 	ok: bool = false
 
-	buffer := editor.gb_make()
-	defer editor.gb_destroy(&buffer)
+	edit_text := editor.editor_make()
+	defer editor.editor_destroy(&edit_text)
 	parsed_func: string
 
 	exitWindowRequested: bool = false
@@ -167,6 +167,9 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 	is_backspace_pressed: bool = false
 	backspace_timer: f32 = 0.0
+
+	is_delete_pressed: bool = false
+	delete_timer: f32 = 0.0
 
 	edit_mode := EditMode.Append
 
@@ -181,8 +184,6 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 	rl.SetTraceLogLevel(.ERROR)
 	rl.InitWindow(config.width, config.height, "calc")
 	rl.SetExitKey(.ESCAPE)
-
-	rl.SetClipboardText("test")
 
 	rl.SetTargetFPS(config.fps)
 	for (!exitWindow) {
@@ -205,41 +206,19 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 		if rl.IsKeyPressed(.LEFT) {
 			if rl.IsKeyDown(.LEFT_CONTROL) {
-				should_break := false
-				for buffer.gap_start > 0 {
-					switch buffer.data[buffer.gap_start - 1] {
-					case '+', '-', '*', '/', ',', '.', '(', ')', '<', '>':
-						should_break = true
-					case:
-						editor.gb_move_left(&buffer)
-					}
-					if should_break {
-						break
-					}
-				}
+				editor.editor_command(&edit_text, .Word_Left)
 			} else {
-				editor.gb_move_left(&buffer)
+				editor.editor_command(&edit_text, .Left)
 			}
-			measured_text = parsed_func[0:buffer.gap_start]
+			measured_text = parsed_func[0:edit_text.buffer.gap_start]
 		}
 		if rl.IsKeyPressed(.RIGHT) {
 			if rl.IsKeyDown(.LEFT_CONTROL) {
-				should_break := false
-				for buffer.gap_end < len(buffer.data) {
-					switch buffer.data[buffer.gap_start - 1] {
-					case '+', '-', '*', '/', ',', '.', '(', ')', '<', '>':
-						should_break = true
-					case:
-						editor.gb_move_right(&buffer)
-					}
-					if should_break {
-						break
-					}
-				}
+				editor.editor_command(&edit_text, .Word_Right)
 			} else {
-				editor.gb_move_right(&buffer)
+				editor.editor_command(&edit_text, .Right)
 			}
-			measured_text = parsed_func[0:buffer.gap_start]
+			measured_text = parsed_func[0:edit_text.buffer.gap_start]
 		}
 		char: rune = rl.GetCharPressed()
 
@@ -248,10 +227,10 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 				if char >= 32 && char <= 125 {
 					switch edit_mode {
 					case .Append:
-						editor.gb_write(&buffer, u8(char))
+						editor.editor_write(&edit_text, u8(char))
 					case .Replace:
-						editor.gb_erase(&buffer)
-						editor.gb_write(&buffer, u8(char))
+						editor.editor_command(&edit_text, .Delete)
+						editor.editor_write(&edit_text, u8(char))
 					}
 				}
 				char = rl.GetCharPressed()
@@ -259,14 +238,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 			free_all(context.temp_allocator)
 
-			data_l, data_r := editor.gb_return(&buffer)
-
-			b := strings.builder_make()
-			defer strings.builder_destroy(&b)
-			strings.write_bytes(&b, data_l)
-			strings.write_bytes(&b, data_r)
-
-			parsed_func = strings.clone(strings.to_string(b), context.temp_allocator)
+			parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
 
 			f_clone := strings.clone(parsed_func)
 			defer delete(f_clone)
@@ -278,7 +250,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 			if ok {
 				result = strip_zeros(result)
 			}
-			measured_text = parsed_func[0:buffer.gap_start]
+			measured_text = parsed_func[0:edit_text.buffer.gap_start]
 
 			//fmt.println(result)
 		}
@@ -286,18 +258,11 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 		if rl.IsKeyPressed(.V) {
 			if rl.IsKeyDown(.LEFT_CONTROL) {
 				paste := string(rl.GetClipboardText())
-				editor.gb_write(&buffer, paste)
+				editor.editor_write(&edit_text, paste)
 
 				free_all(context.temp_allocator)
 
-				data_l, data_r := editor.gb_return(&buffer)
-
-				b := strings.builder_make()
-				defer strings.builder_destroy(&b)
-				strings.write_bytes(&b, data_l)
-				strings.write_bytes(&b, data_r)
-
-				parsed_func = strings.clone(strings.to_string(b), context.temp_allocator)
+				parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
 
 				f_clone := strings.clone(parsed_func)
 				defer delete(f_clone)
@@ -309,7 +274,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 				if ok {
 					result = strip_zeros(result)
 				}
-				measured_text = parsed_func[0:buffer.gap_start]
+				measured_text = parsed_func[0:edit_text.buffer.gap_start]
 			}
 		}
 
@@ -324,19 +289,16 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 			if allow_use {
 				is_backspace_pressed = true
-				if buffer.gap_start > 0 {
-					editor.gb_erase(&buffer)
+				if edit_text.buffer.gap_start > 0 {
+					if rl.IsKeyDown(.LEFT_CONTROL){
+						editor.editor_command(&edit_text, .Delete_Word_Left)
+					} else{
+						editor.editor_command(&edit_text, .Backspace)
+					}
 
 					free_all(context.temp_allocator)
 
-					data_l, data_r := editor.gb_return(&buffer)
-
-					b := strings.builder_make()
-					defer strings.builder_destroy(&b)
-					strings.write_bytes(&b, data_l)
-					strings.write_bytes(&b, data_r)
-
-					parsed_func = strings.clone(strings.to_string(b), context.temp_allocator)
+					parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
 
 					f_clone := strings.clone(parsed_func)
 					defer delete(f_clone)
@@ -346,7 +308,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 					if ok {
 						result = strip_zeros(result)
 					}
-					measured_text = parsed_func[0:buffer.gap_start]
+					measured_text = parsed_func[0:edit_text.buffer.gap_start]
 
 					//fmt.println(result)
 				}
@@ -354,6 +316,46 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 		} else if rl.IsKeyReleased(.BACKSPACE) && is_backspace_pressed {
 			backspace_timer = 0.0
 			is_backspace_pressed = false
+		}
+
+		if rl.IsKeyDown(.DELETE) {
+			delete_timer += delta
+
+			allow_use: bool = !is_delete_pressed
+			if delete_timer > (config.key_wait_time + config.key_repeat_time) {
+				delete_timer -= config.key_repeat_time
+				allow_use = true
+			}
+
+			if allow_use {
+				is_delete_pressed = true
+				if edit_text.buffer.gap_end < len(edit_text.buffer.data) {
+					if rl.IsKeyDown(.LEFT_CONTROL){
+						editor.editor_command(&edit_text, .Delete_Word_Right)
+					} else{
+						editor.editor_command(&edit_text, .Delete)
+					}
+
+					free_all(context.temp_allocator)
+
+					parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
+
+					f_clone := strings.clone(parsed_func)
+					defer delete(f_clone)
+					all: bool
+
+					result, ok = solve(f_clone, config.max_depth, customs, debug)
+					if ok {
+						result = strip_zeros(result)
+					}
+					measured_text = parsed_func[0:edit_text.buffer.gap_start]
+
+					//fmt.println(result)
+				}
+			}
+		} else if rl.IsKeyReleased(.DELETE) && is_delete_pressed {
+			delete_timer = 0.0
+			is_delete_pressed = false
 		}
 
 		if rl.IsKeyPressed(.ENTER) {
@@ -389,7 +391,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 			defer delete(cstr_measured)
 			offset_x := rl.MeasureText(cstr_measured, config.func_font_size)
 
-			if buffer.gap_start == 0 {
+			if edit_text.buffer.gap_start == 0 {
 				offset_x -= 4
 			}
 
@@ -397,7 +399,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 			switch edit_mode {
 			case .Append:
-				if buffer.gap_end < len(buffer.data) {
+				if edit_text.buffer.gap_end < len(edit_text.buffer.data) {
 					cursor_rect = rl.Rectangle {
 						text_box.x + f32(offset_x) + 6,
 						text_box.y + (text_box.height * 0.1),
@@ -413,10 +415,11 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 					}
 				}
 			case .Replace:
-				if buffer.gap_end < len(buffer.data) {
-					current_char := buffer.data[buffer.gap_start:buffer.gap_start + 1]
+				if edit_text.buffer.gap_end < len(edit_text.buffer.data) {
+					current_char := edit_text.buffer.data[edit_text.buffer.gap_start:edit_text.buffer.gap_start + 1]
 					str_char := string(current_char)
 					measured_char := strings.clone_to_cstring(str_char)
+					defer delete(measured_char)
 
 					cursor_rect = rl.Rectangle {
 						text_box.x + f32(offset_x) + 7,
