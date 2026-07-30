@@ -42,4 +42,8 @@ If you found some operation that should work but doesn't, run
 `calc --debug --headless "<func>"` and send an issue with provided function and
 output
 
+## Additional info
+
+If cpu usage is high, you can try turning on vsync, from config. For some reason on my setup (linux, nixos, hyprland) it takes whole cpu thread regardless of fps, and with vsync it takes barely anything
+
 Im bad at writing detailed docs...
