@@ -12,6 +12,7 @@ import rl "vendor:raylib"
 
 Config :: struct {
 	fps:                                                                  i32,
+	vsync:                                                                bool,
 	width, height:                                                        i32,
 	func_font_size, result_font_size, error_font_size:                    i32,
 	key_wait_time, key_repeat_time, error_wait_time:                      f32,
@@ -65,6 +66,7 @@ delete_customs :: proc(e: ^CustomData) {
 update_config :: proc(conf_map: ^ini.Map, conf: ^Config) {
 	// Window
 	parse_i32(conf_map, "Window", "fps", &conf.fps)
+	parse_bool(conf_map, "Window", "vsync", &conf.vsync)
 	parse_i32(conf_map, "Window", "width", &conf.width)
 	parse_i32(conf_map, "Window", "height", &conf.height)
 
@@ -106,6 +108,14 @@ parse_f32 :: proc(conf_map: ^ini.Map, section, key: string, dst: ^f32) {
 parse_int :: proc(conf_map: ^ini.Map, section, key: string, dst: ^int) {
 	if value, ok := conf_map[section][key]; ok {
 		if parsed, ok := strconv.parse_int(value); ok {
+			dst^ = parsed
+		}
+	}
+}
+
+parse_bool :: proc(conf_map: ^ini.Map, section, key: string, dst: ^bool) {
+	if value, ok := conf_map[section][key]; ok {
+		if parsed, ok := strconv.parse_bool(value); ok {
 			dst^ = parsed
 		}
 	}

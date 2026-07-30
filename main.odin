@@ -96,6 +96,7 @@ main :: proc() {
 
 	c: Config = Config {
 		30,
+		false,
 		800,
 		200,
 		40,
@@ -190,10 +191,15 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 	scope_start, scope_end := -1, -1
 
 	rl.SetTraceLogLevel(.ERROR)
+	if config.vsync {
+		rl.SetConfigFlags(rl.ConfigFlags{.VSYNC_HINT})
+	}
 	rl.InitWindow(config.width, config.height, "calc")
 	rl.SetExitKey(.ESCAPE)
 
-	rl.SetTargetFPS(config.fps)
+	if !config.vsync {
+		rl.SetTargetFPS(config.fps)
+	}
 	for (!exitWindow) {
 
 		delta := rl.GetFrameTime()
@@ -515,7 +521,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 			additional_offset := 7
 
-			if scope_start == 0{
+			if scope_start == 0 {
 				additional_offset = 4
 			}
 
@@ -537,7 +543,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 			additional_offset := 7
 
-			if scope_end == 0{
+			if scope_end == 0 {
 				additional_offset = 4
 			}
 
