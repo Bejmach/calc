@@ -36,60 +36,84 @@ func_wrap :: proc(
 	debug: bool,
 ) -> (
 	result: f64,
-	succes: bool,
+	err: ^Err,
 ) {
 	arg_len := len(args)
 	switch name {
 	case "sqrt":
 		if arg_len == 1 {
-			return math.sqrt_f64(args[0]), true
+			return math.sqrt_f64(args[0]), nil
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "pow":
 		if arg_len == 2 {
-			return math.pow_f64(args[0], args[1]), true
+			return math.pow_f64(args[0], args[1]), nil
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "round":
 		if arg_len == 2 {
-			return func_round(args[0], args[1]), true
+			return func_round(args[0], args[1]), nil
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "sin", "sen":
 		if arg_len == 1 {
-			return math.sin_f64(args[0]), true
+			return math.sin_f64(args[0]), nil
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "cos", "cou":
 		if arg_len == 1 {
-			return math.cos_f64(args[0]), true
+			return math.cos_f64(args[0]), nil
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "tan", "chan":
 		if arg_len == 1 {
-			return math.tan_f64(args[0]), true
+			return math.tan_f64(args[0]), nil
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "clamp":
 		if arg_len == 3 {
-			return math.clamp(args[0], args[1], args[2]), true
+			return math.clamp(args[0], args[1], args[2]), nil
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 3 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "fac":
 		if arg_len == 1 {
-			return f64(math.factorial(int(args[0]))), true
+			return f64(math.factorial(int(args[0]))), nil
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "vecLen":
 		if arg_len > 0 {
-			return func_vec_len(args), true
+			return func_vec_len(args), nil
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs at least 1 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "elim":
 		if arg_len == 3 {
 			return func_elim(args[0], args[1], args[2])
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 3 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "emin":
 		if arg_len == 2 {
 			return func_emin(args[0], args[1])
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "emax":
 		if arg_len == 2 {
 			return func_emax(args[0], args[1])
+		} else {
+			return 0, new_err(fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len), context.temp_allocator)
 		}
 	case "sum":
-		return math.sum(args), true
+		return math.sum(args), nil
 	case:
 		func, ok := customs.functions[name]
 		if ok && func.args == arg_len {
@@ -105,7 +129,7 @@ func_wrap :: proc(
 	}
 
 
-	return 0, false
+	return 0, new_err(fmt.tprintf("Function \"%v\" not found", name), context.temp_allocator)
 }
 
 solve_custom_function :: proc(
@@ -116,7 +140,7 @@ solve_custom_function :: proc(
 	debug: bool,
 ) -> (
 	result: f64,
-	succes: bool,
+	err: ^Err,
 ) {
 	operation := strings.clone(operation)
 	for i := 0; i < len(args); i += 1 {
@@ -136,16 +160,19 @@ solve_custom_function :: proc(
 	if all {
 		delete(old_op)
 	}
-	r, ok := solve_no_iter(operation, cur_depth + 1, max_depth, customs, debug)
+	r, o_err := solve_no_iter(operation, cur_depth + 1, max_depth, customs, debug)
 	delete(operation)
 
-	result, ok = strconv.parse_f64(r)
+	if o_err != nil{
+		return 0, o_err
+	}
+
+	r2, ok := strconv.parse_f64(r)
 
 	if ok {
-		buf: [16]byte
-		return result, true
+		return r2, nil
 	}
-	return 0, false
+	return 0, new_err(fmt.tprintf("Can't parse %v to float", r), context.temp_allocator)
 }
 
 func_vec_len :: proc(values: []f64) -> f64 {
@@ -165,25 +192,25 @@ func_round :: proc(value: f64, zeros: f64) -> f64 {
 	return v
 }
 
-func_elim :: proc(value, min, max: f64) -> (result: f64, ok: bool) {
+func_elim :: proc(value, min, max: f64) -> (result: f64, err: ^Err) {
 	if value <= max && value >= min {
-		return value, true
+		return value, nil
 	}
-	return 0, false
+	return 0, new_err(fmt.tprintf("number %s not in range %f..=%s", value, min, max), context.temp_allocator)
 }
 
-func_emin :: proc(value, min: f64) -> (result: f64, ok: bool) {
+func_emin :: proc(value, min: f64) -> (result: f64, err: ^Err) {
 	if value >= min {
-		return value, true
+		return value, nil
 	}
-	return 0, false
+	return 0, new_err(fmt.tprintf("number %f smaller than %f", value, min), context.temp_allocator)
 }
 
-func_emax :: proc(value, max: f64) -> (result: f64, ok: bool) {
+func_emax :: proc(value, max: f64) -> (result: f64, err: ^Err) {
 	if value <= max {
-		return value, true
+		return value, nil
 	}
-	return 0, false
+	return 0, new_err(fmt.tprintf("number %f bigger than %f", value, max), context.temp_allocator)
 }
 
 solve_function :: proc(
@@ -194,10 +221,10 @@ solve_function :: proc(
 	debug: bool,
 ) -> (
 	result: string,
-	succes: bool,
+	err: ^Err,
 ) {
 	if cur_depth > max_depth && max_depth != -1 {
-		return strings.clone(func_name), false
+		return strings.clone(func_name), new_err("Depth limit reached", context.temp_allocator)
 	}
 
 	str_params := [dynamic]string{}
@@ -210,15 +237,19 @@ solve_function :: proc(
 	if !slice.contains(iter_ignored_scopes, func_name) {
 
 		for param, i in str_params {
-			param_result, ok := solve_no_iter(param, cur_depth + 1, max_depth, customs, debug)
+			param_result, p_err := solve_no_iter(param, cur_depth + 1, max_depth, customs, debug)
 
-			if ok {
+			if p_err == nil {
 				f_param, f_ok := strconv.parse_f64(param_result)
-				if ok {
+				if f_ok {
 					append(&params, f_param)
 				} else {
-					return strings.clone(func_name), false
+					return strings.clone(
+						func_name,
+					), new_err(fmt.tprintf("Can't parse %v to float", param_result), context.temp_allocator)
 				}
+			} else {
+				return strings.clone(func_name, context.temp_allocator), p_err
 			}
 		}
 
@@ -232,7 +263,11 @@ solve_function :: proc(
 				param = param[1:len(param) - 1]
 				append(&str_params, ..split_preserving_brackets(param, {','}))
 			} else {
-				param_result, ok := solve_iter(param, cur_depth + 1, max_depth, customs, debug)
+				param_result, p_err := solve_iter(param, cur_depth + 1, max_depth, customs, debug)
+				if p_err != nil {
+					return strings.clone(func_name), p_err
+				}
+
 				old := param_result
 				all: bool
 				param_result, all = strings.replace_all(param_result, " ", "")
@@ -245,26 +280,26 @@ solve_function :: proc(
 					continue
 				}
 
-				if ok {
-					f_param, f_ok := strconv.parse_f64(param_result)
-					if ok {
-						append(&params, f_param)
-					} else {
-						return strings.clone(func_name), false
-					}
+				f_param, f_ok := strconv.parse_f64(param_result)
+				if f_ok {
+					append(&params, f_param)
+				} else {
+					return strings.clone(
+						func_name,
+					), new_err(fmt.tprintf("Can't parse %v to float", param_result), context.temp_allocator)
 				}
 			}
 		}
 	}
 
 
-	r, ok := func_wrap(func_name, params[:], cur_depth, max_depth, customs, debug)
+	r, f_err := func_wrap(func_name, params[:], cur_depth, max_depth, customs, debug)
 
-	if ok {
-		return fmt.tprintf("%.15g", r), true
+	if f_err == nil {
+		return fmt.tprintf("%.15g", r), nil
 	}
 
-	return strings.clone(func_name, context.temp_allocator), false
+	return strings.clone(func_name, context.temp_allocator), f_err
 }
 
 /*calculate_functons :: proc(

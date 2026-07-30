@@ -16,6 +16,17 @@ Operator :: enum {
 	Pow,
 }
 
+Err :: struct {
+	content: string,
+}
+
+new_err :: proc(content: string, allocator := context.allocator) -> ^Err {
+	err := new(Err, allocator)
+	err^ = Err{content}
+
+	return err
+}
+
 ScopeMode :: enum {
 	Def,
 	Func,
@@ -64,6 +75,7 @@ Iterator :: struct {
 Part :: struct {
 	parent:      ^Part,
 	left, right: ^Part,
+	start, end:  int,
 	content:     string,
 	operator:    Operator,
 }
@@ -133,7 +145,7 @@ print_part :: proc(part: ^Part) {
 	}
 }
 
-solve_part :: proc(part: ^Part, debug: bool) -> (result: f64, succes: bool) {
+solve_part :: proc(part: ^Part) -> (result: f64, err: ^Err) {
 	switch part.operator {
 	case .Nil:
 		minus_count := 0
@@ -150,52 +162,71 @@ solve_part :: proc(part: ^Part, debug: bool) -> (result: f64, succes: bool) {
 			result = -result
 		}
 		if ok {
-			return result, true
-
-		} else if debug {
-			fmt.eprintfln("Cant parse \"%s\" to f64", part.content)
+			return result, nil
+		} else {
+			return 0, new_err(fmt.tprintf("Can't parse \"%s\" to float", part.content), context. temp_allocator)
 		}
 	case .Add:
-		left, l_ok := solve_part(part.left, debug)
-		right, r_ok := solve_part(part.right, debug)
+		left, l_err := solve_part(part.left)
+		right, r_err := solve_part(part.right)
 
-		if l_ok && r_ok {
-			return left + right, true
+		if l_err == nil && r_err == nil {
+			return left + right, nil
+		} else if l_err != nil{
+			return 0,  l_err
+		} else{
+			return 0, r_err
 		}
 	case .Sub:
-		left, l_ok := solve_part(part.left, debug)
-		right, r_ok := solve_part(part.right, debug)
+		left, l_err := solve_part(part.left)
+		right, r_err := solve_part(part.right)
 
-		if l_ok && r_ok {
-			return left - right, true
+		if l_err == nil && r_err == nil {
+			return left - right, nil
+		} else if l_err != nil{
+			return 0, l_err
+		} else{
+			return 0, r_err
 		}
 	case .Mult:
-		left, l_ok := solve_part(part.left, debug)
-		right, r_ok := solve_part(part.right, debug)
+		left, l_err := solve_part(part.left)
+		right, r_err := solve_part(part.right)
 
-		if l_ok && r_ok {
-			return left * right, true
+		if l_err == nil && r_err == nil {
+			return left * right, nil
+		} else if l_err != nil{
+			return 0, l_err
+		} else{
+			return 0, r_err
 		}
 	case .Div:
-		left, l_ok := solve_part(part.left, debug)
-		right, r_ok := solve_part(part.right, debug)
+		left, l_err := solve_part(part.left)
+		right, r_err := solve_part(part.right)
 
-		if l_ok && r_ok {
-			if right == 0 {
-				return 0, true
+		if l_err == nil && r_err == nil {
+			if right == 0{
+				return 0, new_err(fmt.tprintf("%d: Divide by 0", part.start), context.temp_allocator)
 			}
-			return left / right, true
+			return left / right, nil
+		} else if l_err != nil{
+			return 0, l_err
+		} else{
+			return 0, r_err
 		}
 
 	case .Pow:
-		left, l_ok := solve_part(part.left, debug)
-		right, r_ok := solve_part(part.right, debug)
+		left, l_err := solve_part(part.left)
+		right, r_err := solve_part(part.right)
 
-		if l_ok && r_ok {
-			return math.pow_f64(left, right), true
+		if l_err == nil && r_err == nil {
+			return left * right, nil
+		} else if l_err != nil{
+			return 0, l_err
+		} else{
+			return 0, r_err
 		}
 	}
-	return {}, false
+	return {}, new_err("Unknown error", context.temp_allocator)
 }
 
 solve_iterator :: proc(i: ^Iterator, gen: int) -> (result: string, succes: bool) {
@@ -251,8 +282,12 @@ split_part :: proc(p: ^Part, parsers: ^[]rune) {
 					}
 					left_part: ^Part = new(Part)
 					left_part.content = current_part.content[:id]
+					left_part.start = current_part.start
+					left_part.end = id-1
 					right_part: ^Part = new(Part)
 					right_part.content = current_part.content[id + 1:]
+					right_part.start = id+1
+					right_part.end = current_part.end
 					current_part.left = left_part
 					current_part.right = right_part
 					current_part.operator = ops
@@ -279,7 +314,7 @@ solve :: proc(
 	debug: bool,
 ) -> (
 	r: string,
-	succes: bool,
+	err: ^Err,
 ) {
 	old_func := s
 	was_allocated: bool = false
@@ -309,7 +344,7 @@ solve :: proc(
 	cur_depth: i32 = 0
 	for {
 		if cur_depth > max_depth && max_depth != -1 {
-			return "", false
+			return "", new_err("Depth limit reached", context.temp_allocator)
 		}
 		anything_changed: bool = false
 		#reverse for const in final_const_arr {
@@ -351,9 +386,9 @@ solve :: proc(
 
 	strings.write_string(&b, final_func[offset:])
 
-	r, succes = solve_iter(strings.to_string(b), cur_depth, max_depth, customs, debug)
+	r, err = solve_iter(strings.to_string(b), cur_depth, max_depth, customs, debug)
 
-	return r, succes
+	return r, err
 }
 
 solve_iter :: proc(
@@ -363,10 +398,11 @@ solve_iter :: proc(
 	debug: bool,
 ) -> (
 	r: string,
-	succes: bool,
+	err: ^Err,
 ) {
+
 	if cur_depth >= max_depth {
-		return "", false
+		return "", new_err("Depth limit reached", context.temp_allocator)
 	}
 
 	gen_iterations := 1
@@ -378,11 +414,11 @@ solve_iter :: proc(
 	find_all_iterators(s, &iterators)
 
 	if len(iterators) == 0 {
-		r, succes = solve_no_iter(s, cur_depth + 1, max_depth, custom_functions, debug)
-		if succes {
+		r, err = solve_no_iter(s, cur_depth + 1, max_depth, custom_functions, debug)
+		if err != nil {
 			r = strip_zeros(r)
 		}
-		return r, succes
+		return r, err
 	}
 
 	// assing dividers for all iterators, to make the furthest ones change the most frequently
@@ -415,8 +451,8 @@ solve_iter :: proc(
 
 		local_func := strings.to_string(local_b)
 
-		result, ok := solve_iter(local_func, cur_depth + 1, max_depth, custom_functions, debug)
-		if ok {
+		result, err := solve_iter(local_func, cur_depth + 1, max_depth, custom_functions, debug)
+		if err == nil {
 			strings.write_string(&b, result)
 		} else {
 			strings.write_string(&b, "ERR")
@@ -428,7 +464,7 @@ solve_iter :: proc(
 
 	strings.write_rune(&b, '>')
 
-	return strings.clone(strings.to_string(b), context.temp_allocator), true
+	return strings.clone(strings.to_string(b), context.temp_allocator), nil
 }
 
 /// Tries to solve passed string and returns provided string if failed
@@ -439,8 +475,9 @@ solve_no_iter :: proc(
 	debug: bool,
 ) -> (
 	r: string,
-	succes: bool,
+	err: ^Err,
 ) {
+
 	scopes := [dynamic]Scope{}
 	defer delete(scopes)
 
@@ -457,7 +494,7 @@ solve_no_iter :: proc(
 	for scope, id in scopes {
 		if scope.scope_mode == .Def {
 			strings.write_string(&b, s[offset:scope.start])
-			scope_result, ok := solve_no_iter(
+			scope_result, scope_err := solve_no_iter(
 				scope.content,
 				cur_depth,
 				max_depth,
@@ -465,8 +502,8 @@ solve_no_iter :: proc(
 				debug,
 			)
 
-			if !ok {
-				return s, false
+			if scope_err != nil {
+				return s, scope_err
 			}
 			strings.write_string(&b, scope_result)
 		} else if scope.scope_mode == .Func {
@@ -489,8 +526,8 @@ solve_no_iter :: proc(
 
 			func_name := s[func_start:scope.start]
 			strings.write_string(&b, s[offset:func_start])
-
-			result, ok := solve_function(
+			
+			result, f_err := solve_function(
 				func_name,
 				scope.content,
 				cur_depth,
@@ -499,8 +536,8 @@ solve_no_iter :: proc(
 				debug,
 			)
 
-			if !ok {
-				return s, false
+			if f_err != nil {
+				return s, f_err
 			}
 
 			strings.write_string(&b, result)
@@ -514,8 +551,8 @@ solve_no_iter :: proc(
 	final_func := strings.to_string(b)
 
 	base_part: ^Part = new(Part)
+	base_part^ = {nil, nil, nil, 0, len(final_func)-1, final_func, .Nil}
 	defer delete_part(base_part)
-	base_part.content = final_func
 
 	// Operation order reversed because the solver works from bottom of the tree where the later solved operatiors land
 	split_part(base_part, &third_order_ops)
@@ -525,13 +562,13 @@ solve_no_iter :: proc(
 	if debug {
 		print_part(base_part)
 	}
-	result, ok := solve_part(base_part, debug)
+	result, p_err := solve_part(base_part)
 	//fmt.println(result)
 
-	if ok {
+	if p_err == nil {
 		result_str := fmt.tprintf("%.15f", result)
 		//		fmt.println(result_str)
-		return result_str, true
+		return result_str, nil
 	}
-	return s, false
+	return s, p_err
 }

@@ -100,13 +100,16 @@ main :: proc() {
 		200,
 		40,
 		20,
+		20,
 		0.45,
 		0.05,
+		0.5,
 		0.33,
 		{0, 0, 0, 255},
 		{255, 255, 255, 255},
 		{0, 0, 0, 255},
 		{255, 255, 255, 255},
+		{255, 0, 0, 255},
 		100,
 	}
 
@@ -138,14 +141,15 @@ main :: proc() {
 
 run_headless :: proc(func: string, customs: ^CustomData, config: ^Config, debug := false) {
 	f_clone := strings.clone(func, context.temp_allocator)
-	result, ok := solve(f_clone, config.max_depth, customs, debug)
+	result, err := solve(f_clone, config.max_depth, customs, debug)
 
 	//defer delete(result)
-	if ok {
+	if err == nil {
 		fmt.println(strip_zeros(result))
 	} else {
 		fmt.println("Failed to solve equasion")
-		fmt.println("Try using --debug to check what failed")
+		fmt.println(err.content)
+		//fmt.println("Try using --debug to check what failed")
 	}
 }
 
@@ -156,7 +160,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 	measured_text: string
 
-	ok: bool = false
+	err: ^Err = nil
 
 	edit_text := editor.editor_make()
 	defer editor.editor_destroy(&edit_text)
@@ -178,8 +182,12 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 	blink_frames := int(f32(config.fps) * config.blink_time)
 	blink_cycle := blink_frames * 2
 
+	error_time: f32 = 0.0
+
 
 	text_box := rl.Rectangle{20, 20, f32(config.width) - 40, f32(config.func_font_size) + 10}
+
+	scope_start, scope_end := -1, -1
 
 	rl.SetTraceLogLevel(.ERROR)
 	rl.InitWindow(config.width, config.height, "calc")
@@ -193,6 +201,10 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 		if rl.WindowShouldClose() {
 			exitWindow = true
+		}
+
+		if is_any_key_pressed() {
+			error_time = 0.0
 		}
 
 		if rl.IsKeyPressed(.INSERT) {
@@ -210,6 +222,11 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 			} else {
 				editor.editor_command(&edit_text, .Left)
 			}
+
+			scope_start, scope_end = find_cur_scope_range(
+				parsed_func,
+				edit_text.buffer.gap_start - 1,
+			)
 			measured_text = parsed_func[0:edit_text.buffer.gap_start]
 		}
 		if rl.IsKeyPressed(.RIGHT) {
@@ -218,6 +235,12 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 			} else {
 				editor.editor_command(&edit_text, .Right)
 			}
+
+
+			scope_start, scope_end = find_cur_scope_range(
+				parsed_func,
+				edit_text.buffer.gap_start - 1,
+			)
 			measured_text = parsed_func[0:edit_text.buffer.gap_start]
 		}
 		char: rune = rl.GetCharPressed()
@@ -239,15 +262,19 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 			free_all(context.temp_allocator)
 
 			parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
+			scope_start, scope_end = find_cur_scope_range(
+				parsed_func,
+				edit_text.buffer.gap_start - 1,
+			)
 
 			f_clone := strings.clone(parsed_func)
 			defer delete(f_clone)
 			all: bool
 
-			result, ok = solve(f_clone, config.max_depth, customs, debug)
+			result, err = solve(f_clone, config.max_depth, customs, debug)
 
 			//fmt.println(result)
-			if ok {
+			if err == nil {
 				result = strip_zeros(result)
 			}
 			measured_text = parsed_func[0:edit_text.buffer.gap_start]
@@ -263,15 +290,19 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 				free_all(context.temp_allocator)
 
 				parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
+				scope_start, scope_end = find_cur_scope_range(
+					parsed_func,
+					edit_text.buffer.gap_start - 1,
+				)
 
 				f_clone := strings.clone(parsed_func)
 				defer delete(f_clone)
 				all: bool
 
-				result, ok = solve(f_clone, config.max_depth, customs, debug)
+				result, err = solve(f_clone, config.max_depth, customs, debug)
 
 				//fmt.println(result)
-				if ok {
+				if err == nil {
 					result = strip_zeros(result)
 				}
 				measured_text = parsed_func[0:edit_text.buffer.gap_start]
@@ -290,22 +321,26 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 			if allow_use {
 				is_backspace_pressed = true
 				if edit_text.buffer.gap_start > 0 {
-					if rl.IsKeyDown(.LEFT_CONTROL){
+					if rl.IsKeyDown(.LEFT_CONTROL) {
 						editor.editor_command(&edit_text, .Delete_Word_Left)
-					} else{
+					} else {
 						editor.editor_command(&edit_text, .Backspace)
 					}
 
 					free_all(context.temp_allocator)
 
 					parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
+					scope_start, scope_end = find_cur_scope_range(
+						parsed_func,
+						edit_text.buffer.gap_start - 1,
+					)
 
 					f_clone := strings.clone(parsed_func)
 					defer delete(f_clone)
 					all: bool
 
-					result, ok = solve(f_clone, config.max_depth, customs, debug)
-					if ok {
+					result, err = solve(f_clone, config.max_depth, customs, debug)
+					if err == nil {
 						result = strip_zeros(result)
 					}
 					measured_text = parsed_func[0:edit_text.buffer.gap_start]
@@ -330,22 +365,26 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 			if allow_use {
 				is_delete_pressed = true
 				if edit_text.buffer.gap_end < len(edit_text.buffer.data) {
-					if rl.IsKeyDown(.LEFT_CONTROL){
+					if rl.IsKeyDown(.LEFT_CONTROL) {
 						editor.editor_command(&edit_text, .Delete_Word_Right)
-					} else{
+					} else {
 						editor.editor_command(&edit_text, .Delete)
 					}
 
 					free_all(context.temp_allocator)
 
 					parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
+					scope_start, scope_end = find_cur_scope_range(
+						parsed_func,
+						edit_text.buffer.gap_start - 1,
+					)
 
 					f_clone := strings.clone(parsed_func)
 					defer delete(f_clone)
 					all: bool
 
-					result, ok = solve(f_clone, config.max_depth, customs, debug)
-					if ok {
+					result, err = solve(f_clone, config.max_depth, customs, debug)
+					if err != nil {
 						result = strip_zeros(result)
 					}
 					measured_text = parsed_func[0:edit_text.buffer.gap_start]
@@ -359,8 +398,8 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 		}
 
 		if rl.IsKeyPressed(.ENTER) {
-			if ok {
-				if os_copy{
+			if err != nil {
+				if os_copy {
 					clone := strings.clone_to_cstring(result, context.temp_allocator)
 					rl.SetClipboardText(clone)
 				} else {
@@ -416,7 +455,8 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 				}
 			case .Replace:
 				if edit_text.buffer.gap_end < len(edit_text.buffer.data) {
-					current_char := edit_text.buffer.data[edit_text.buffer.gap_start:edit_text.buffer.gap_start + 1]
+					current_char := edit_text.buffer.data[edit_text.buffer.gap_start:edit_text.buffer.gap_start +
+					1]
 					str_char := string(current_char)
 					measured_char := strings.clone_to_cstring(str_char)
 					defer delete(measured_char)
@@ -440,7 +480,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 			rl.DrawRectangleRec(cursor_rect, config.func_color)
 		}
 
-		if ok {
+		if err == nil {
 			cresult: cstring = strings.clone_to_cstring(result)
 			defer delete(cresult)
 			rl.DrawText(
@@ -450,6 +490,65 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 				config.result_font_size,
 				config.result_color,
 			)
+		} else {
+			if error_time < config.error_wait_time {
+				error_time += delta
+			} else {
+				cerr: cstring = strings.clone_to_cstring(err.content)
+				defer delete(cerr)
+				rl.DrawText(
+					cerr,
+					i32(text_box.x),
+					i32(text_box.y + text_box.height) + 20,
+					config.error_font_size,
+					config.error_color,
+				)
+			}
+		}
+
+		// Draw scope range
+		if scope_start != -1 {
+			m_scope_start := parsed_func[:scope_start]
+			cstr_measured: cstring = strings.clone_to_cstring(m_scope_start)
+			defer delete(cstr_measured)
+			offset_x := rl.MeasureText(cstr_measured, config.func_font_size)
+
+			additional_offset := 7
+
+			if scope_start == 0{
+				additional_offset = 4
+			}
+
+			cursor_rect := rl.Rectangle {
+				text_box.x + f32(offset_x) + f32(additional_offset),
+				text_box.y + text_box.height - 4,
+				f32(rl.MeasureText("(", config.func_font_size)) + 4,
+				3,
+			}
+
+			rl.DrawRectangleRec(cursor_rect, config.func_color)
+		}
+
+		if scope_end != -1 {
+			m_scope_end := parsed_func[:scope_end]
+			cstr_measured: cstring = strings.clone_to_cstring(m_scope_end)
+			defer delete(cstr_measured)
+			offset_x := rl.MeasureText(cstr_measured, config.func_font_size)
+
+			additional_offset := 7
+
+			if scope_end == 0{
+				additional_offset = 4
+			}
+
+			cursor_rect := rl.Rectangle {
+				text_box.x + f32(offset_x) + f32(additional_offset),
+				text_box.y + text_box.height - 4,
+				f32(rl.MeasureText(")", config.func_font_size)) + 4,
+				3,
+			}
+
+			rl.DrawRectangleRec(cursor_rect, config.func_color)
 		}
 
 		rl.EndDrawing()

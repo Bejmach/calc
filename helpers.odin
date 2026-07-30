@@ -1,6 +1,7 @@
 #+feature dynamic-literals
 package calc
 
+import "core:math"
 import "base:runtime"
 import "core:fmt"
 import "core:slice"
@@ -462,4 +463,64 @@ strip_zeros :: proc(s: string) -> string {
 		return s[1:final_end]
 	}
 	return s[:final_end]
+}
+
+find_cur_scope_range :: proc(s: string, cur_pos: int) -> (start, end: int){
+	if len(s) == 0{
+		return -1, -1
+	}
+
+
+	found_start := false
+	found_end := false
+	start = min(cur_pos, len(s)-1)
+	end = max(cur_pos+1, 0)
+
+	depth := 0
+
+	for start >= 0{
+		r := s[start]
+		switch r{
+			case '(', '<':
+				if depth == 0{
+					found_start = true
+				}
+				depth -= 1
+			case ')', '>':
+				depth += 1
+		}
+
+		if found_start{
+			break
+		}
+		start -= 1
+	}
+
+	depth = 0
+	for end < len(s){
+		r := s[end]
+		switch r{
+			case ')', '>':
+				if depth == 0{
+					found_end = true
+				}
+				depth -= 1
+			case '(', '<':
+				depth += 1
+		}
+
+		if found_end{
+			break
+		}
+		end += 1
+	}
+
+	if !found_start{
+		start = -1
+	}
+	if !found_end{
+		end = -1
+	}
+
+	return start, end
 }

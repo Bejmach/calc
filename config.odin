@@ -1,23 +1,23 @@
 package calc
 
-import "core:fmt"
 import "core:encoding/ini"
 import "core:encoding/json"
+import "core:fmt"
 import "core:os"
+import "core:path/filepath"
 import "core:strconv"
 import "core:strings"
-import "core:path/filepath"
 
 import rl "vendor:raylib"
 
 Config :: struct {
-	fps:                                                     i32,
-	width, height:                                           i32,
-	func_font_size, result_font_size:                        i32,
-	key_wait_time, key_repeat_time:                          f32,
-	blink_time:                                              f32,
-	background_color, input_color, func_color, result_color: rl.Color,
-	max_depth:                                               i32,
+	fps:                                                                  i32,
+	width, height:                                                        i32,
+	func_font_size, result_font_size, error_font_size:                    i32,
+	key_wait_time, key_repeat_time, error_wait_time:                      f32,
+	blink_time:                                                           f32,
+	background_color, input_color, func_color, result_color, error_color: rl.Color,
+	max_depth:                                                            i32,
 }
 
 get_config_file_path :: proc(file: string) -> (p: string, ok: bool) {
@@ -27,7 +27,7 @@ get_config_file_path :: proc(file: string) -> (p: string, ok: bool) {
 	}
 
 	path, err := filepath.join({config_dir, "calc", file})
-	if err != nil{
+	if err != nil {
 		return "", false
 	}
 	return path, true
@@ -71,17 +71,20 @@ update_config :: proc(conf_map: ^ini.Map, conf: ^Config) {
 	// Usage
 	parse_f32(conf_map, "Usage", "key_wait_time", &conf.key_wait_time)
 	parse_f32(conf_map, "Usage", "key_repeat_time", &conf.key_repeat_time)
+	parse_f32(conf_map, "Usage", "error_wait_time", &conf.error_wait_time)
 	parse_i32(conf_map, "Usage", "max_depth", &conf.max_depth)
 
 	// Theme
 	parse_i32(conf_map, "Theme", "func_font_size", &conf.func_font_size)
 	parse_i32(conf_map, "Theme", "result_font_size", &conf.result_font_size)
+	parse_i32(conf_map, "Theme", "error_font_size", &conf.error_font_size)
 	parse_f32(conf_map, "Theme", "blink_time", &conf.blink_time)
 
 	parse_color(conf_map, "Theme", "background_color", &conf.background_color)
 	parse_color(conf_map, "Theme", "input_color", &conf.input_color)
 	parse_color(conf_map, "Theme", "func_color", &conf.func_color)
 	parse_color(conf_map, "Theme", "result_color", &conf.result_color)
+	parse_color(conf_map, "Theme", "error_color", &conf.error_color)
 }
 
 parse_i32 :: proc(conf_map: ^ini.Map, section, key: string, dst: ^i32) {
