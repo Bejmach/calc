@@ -219,7 +219,7 @@ solve_part :: proc(part: ^Part) -> (result: f64, err: ^Err) {
 		right, r_err := solve_part(part.right)
 
 		if l_err == nil && r_err == nil {
-			return left * right, nil
+			return math.pow(left, right), nil
 		} else if l_err != nil{
 			return 0, l_err
 		} else{
@@ -318,12 +318,7 @@ solve :: proc(
 ) {
 	old_func := s
 	was_allocated: bool = false
-	final_func, all := strings.replace_all(s, " ", "", context.allocator)
-	was_allocated = all
-	defer {
-		if was_allocated {
-			delete(final_func)
-		}}
+	final_func, all := strings.replace_all(s, " ", "", context.temp_allocator)
 
 	final_const_arr := make([]string, len(const_map) + len(customs.consts))
 	defer delete(final_const_arr)
@@ -341,6 +336,8 @@ solve :: proc(
 
 	slice.sort_by(final_const_arr[:], str_len_ord)
 
+	fmt.println(final_const_arr[:])
+
 	cur_depth: i32 = 0
 	for {
 		if cur_depth > max_depth && max_depth != -1 {
@@ -355,11 +352,10 @@ solve :: proc(
 				new_value, _ = customs.consts[const]
 			}
 
-			final_func, all = strings.replace_all(final_func, const, new_value)
+			final_func, all = strings.replace_all(final_func, const, new_value, context.temp_allocator)
 			if all {
 				was_allocated = was_allocated || all
 				anything_changed = true
-				delete(old_func)
 			}
 		}
 		if !anything_changed {
