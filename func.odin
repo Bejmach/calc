@@ -44,87 +44,127 @@ func_wrap :: proc(
 		if arg_len == 1 {
 			return math.sqrt_f64(args[0]), nil
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "pow":
 		if arg_len == 2 {
 			return math.pow_f64(args[0], args[1]), nil
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "round":
 		if arg_len == 2 {
 			return func_round(args[0], args[1]), nil
+		} else if arg_len == 1 {
+			return func_round(args[0]), nil
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "sin", "sen":
 		if arg_len == 1 {
 			return math.sin_f64(args[0]), nil
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "cos", "cou":
 		if arg_len == 1 {
 			return math.cos_f64(args[0]), nil
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "tan", "chan":
 		if arg_len == 1 {
 			return math.tan_f64(args[0]), nil
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "clamp":
 		if arg_len == 3 {
 			return math.clamp(args[0], args[1], args[2]), nil
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 3 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 3 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "fac":
 		if arg_len == 1 {
 			return f64(math.factorial(int(args[0]))), nil
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 1 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "vecLen":
 		if arg_len > 0 {
 			return func_vec_len(args), nil
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs at least 1 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs at least 1 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "elim":
 		if arg_len == 3 {
 			return func_elim(args[0], args[1], args[2])
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 3 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 3 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "emin":
 		if arg_len == 2 {
 			return func_emin(args[0], args[1])
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "emax":
 		if arg_len == 2 {
 			return func_emax(args[0], args[1])
 		} else {
-			return 0, new_err(fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len), context.temp_allocator)
+			return 0, new_err(
+				fmt.tprintf("\"%v\" needs 2 argument, found %d", name, arg_len),
+				context.temp_allocator,
+			)
 		}
 	case "sum":
 		return math.sum(args), nil
 	case:
-		func, ok := customs.functions[name]
-		if ok && func.args == arg_len {
-			return solve_custom_function(
-				func.operation,
-				args,
-				cur_depth,
-				max_depth,
-				customs,
-				debug,
-			)
+		if customs != nil {
+			func, ok := customs.functions[name]
+			if ok && func.args == arg_len {
+				return solve_custom_function(
+					func.operation,
+					args,
+					cur_depth,
+					max_depth,
+					customs,
+					debug,
+				)
+			}
 		}
 	}
 
@@ -163,7 +203,7 @@ solve_custom_function :: proc(
 	r, o_err := solve_no_iter(operation, cur_depth + 1, max_depth, customs, debug)
 	delete(operation)
 
-	if o_err != nil{
+	if o_err != nil {
 		return 0, o_err
 	}
 
@@ -185,7 +225,7 @@ func_vec_len :: proc(values: []f64) -> f64 {
 	return result
 }
 
-func_round :: proc(value: f64, zeros: f64) -> f64 {
+func_round :: proc(value: f64, zeros := 0.0) -> f64 {
 	zeros := math.floor_f64(zeros)
 	mult := math.pow_f64(10, zeros)
 	v := math.round_f64(value * mult) / mult
@@ -196,7 +236,10 @@ func_elim :: proc(value, min, max: f64) -> (result: f64, err: ^Err) {
 	if value <= max && value >= min {
 		return value, nil
 	}
-	return 0, new_err(fmt.tprintf("number %s not in range %f..=%s", value, min, max), context.temp_allocator)
+	return 0, new_err(
+		fmt.tprintf("number %s not in range %f..=%s", value, min, max),
+		context.temp_allocator,
+	)
 }
 
 func_emin :: proc(value, min: f64) -> (result: f64, err: ^Err) {

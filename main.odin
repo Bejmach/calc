@@ -164,7 +164,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 	err: ^Err = nil
 
 	edit_text := editor.editor_make()
-	defer editor.editor_destroy(&edit_text)
+	defer editor.editor_destroy(edit_text)
 	parsed_func: string
 
 	exitWindowRequested: bool = false
@@ -224,9 +224,9 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 		if rl.IsKeyPressed(.LEFT) {
 			if rl.IsKeyDown(.LEFT_CONTROL) {
-				editor.editor_command(&edit_text, .Word_Left)
+				editor.editor_command(edit_text, .Word_Left)
 			} else {
-				editor.editor_command(&edit_text, .Left)
+				editor.editor_command(edit_text, .Left)
 			}
 
 			scope_start, scope_end = find_cur_scope_range(
@@ -237,9 +237,9 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 		}
 		if rl.IsKeyPressed(.RIGHT) {
 			if rl.IsKeyDown(.LEFT_CONTROL) {
-				editor.editor_command(&edit_text, .Word_Right)
+				editor.editor_command(edit_text, .Word_Right)
 			} else {
-				editor.editor_command(&edit_text, .Right)
+				editor.editor_command(edit_text, .Right)
 			}
 
 
@@ -256,10 +256,10 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 				if char >= 32 && char <= 125 {
 					switch edit_mode {
 					case .Append:
-						editor.editor_write(&edit_text, u8(char))
+						editor.editor_write(edit_text, u8(char))
 					case .Replace:
-						editor.editor_command(&edit_text, .Delete)
-						editor.editor_write(&edit_text, u8(char))
+						editor.editor_command(edit_text, .Delete)
+						editor.editor_write(edit_text, u8(char))
 					}
 				}
 				char = rl.GetCharPressed()
@@ -267,7 +267,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 			free_all(context.temp_allocator)
 
-			parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
+			parsed_func = editor.editor_return(edit_text, context.temp_allocator)
 			scope_start, scope_end = find_cur_scope_range(
 				parsed_func,
 				edit_text.buffer.gap_start - 1,
@@ -291,11 +291,11 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 		if rl.IsKeyPressed(.V) {
 			if rl.IsKeyDown(.LEFT_CONTROL) {
 				paste := string(rl.GetClipboardText())
-				editor.editor_write(&edit_text, paste)
+				editor.editor_write(edit_text, paste)
 
 				free_all(context.temp_allocator)
 
-				parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
+				parsed_func = editor.editor_return(edit_text, context.temp_allocator)
 				scope_start, scope_end = find_cur_scope_range(
 					parsed_func,
 					edit_text.buffer.gap_start - 1,
@@ -328,14 +328,14 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 				is_backspace_pressed = true
 				if edit_text.buffer.gap_start > 0 {
 					if rl.IsKeyDown(.LEFT_CONTROL) {
-						editor.editor_command(&edit_text, .Delete_Word_Left)
+						editor.editor_command(edit_text, .Delete_Word_Left)
 					} else {
-						editor.editor_command(&edit_text, .Backspace)
+						editor.editor_command(edit_text, .Backspace)
 					}
 
 					free_all(context.temp_allocator)
 
-					parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
+					parsed_func = editor.editor_return(edit_text, context.temp_allocator)
 					scope_start, scope_end = find_cur_scope_range(
 						parsed_func,
 						edit_text.buffer.gap_start - 1,
@@ -372,14 +372,14 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 				is_delete_pressed = true
 				if edit_text.buffer.gap_end < len(edit_text.buffer.data) {
 					if rl.IsKeyDown(.LEFT_CONTROL) {
-						editor.editor_command(&edit_text, .Delete_Word_Right)
+						editor.editor_command(edit_text, .Delete_Word_Right)
 					} else {
-						editor.editor_command(&edit_text, .Delete)
+						editor.editor_command(edit_text, .Delete)
 					}
 
 					free_all(context.temp_allocator)
 
-					parsed_func = editor.editor_return(&edit_text, context.temp_allocator)
+					parsed_func = editor.editor_return(edit_text, context.temp_allocator)
 					scope_start, scope_end = find_cur_scope_range(
 						parsed_func,
 						edit_text.buffer.gap_start - 1,
@@ -496,7 +496,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 				config.result_font_size,
 				config.result_color,
 			)
-		} else {
+		} else if editor.editor_length(edit_text) != 0 {
 			if error_time < config.error_wait_time {
 				error_time += delta
 			} else {

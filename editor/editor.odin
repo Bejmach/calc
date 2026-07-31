@@ -21,13 +21,17 @@ Editor :: struct {
 	selection: [2]int,
 }
 
-editor_make :: proc(capacity := 32, allocator := context.allocator) -> Editor {
+editor_make :: proc(capacity := 32, allocator := context.allocator) -> ^Editor {
+	editor := new(Editor)
 	buffer := gb_make(capacity, allocator)
 
-	return Editor{buffer, [2]int{0, 0}}
+	editor^ = Editor{buffer, [2]int{0, 0}}
+
+	return editor
 }
 editor_destroy :: proc(editor: ^Editor) {
 	gb_destroy(editor.buffer)
+	free(editor)
 }
 
 editor_write :: proc {
@@ -41,6 +45,10 @@ editor_write_byte :: proc(editor: ^Editor, byte: u8) {
 
 editor_write_str :: proc(editor: ^Editor, s: string) {
 	gb_write_str(editor.buffer, s)
+}
+
+editor_length :: proc(editor: ^Editor) -> int{
+	return gb_length(editor.buffer)
 }
 
 editor_command :: proc(editor: ^Editor, command: Command) {
