@@ -35,8 +35,7 @@ I will finish nixos flake soon to allow for adding it to inputs probably
 
 I dont use other systems to test it, so I would appreciate it if someone could
 test how to do it. If I were to guess, install odin lang, use odin build ., add
-to path, if you know how to write script for windows to copy output of command I
-also would appreciate code for if
+to path
 
 If you found some operation that should work but doesn't, run
 `calc --debug --headless "<func>"` and send an issue with provided function and
@@ -44,6 +43,15 @@ output
 
 ## Additional info
 
-If cpu usage is high, you can try turning on vsync, from config. For some reason on my setup (linux, nixos, hyprland) it takes whole cpu thread regardless of fps, and with vsync it takes barely anything
+Copying with `--copy` works, but how it work is dependent on system
+implementation. For example, wayland(linux compositor) copies for the duration
+of the program that called it, so wayland requires additional script to handle
+copying output
+
+If cpu usage is high, try turning on vsync, from config. For some reason
+on my setup (linux, nixos, hyprland) it takes whole cpu thread regardless of
+fps, and with vsync it takes barely anything
+
+I will write documentation soon
 
 Im bad at writing detailed docs...
