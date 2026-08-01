@@ -427,7 +427,7 @@ solve_iter :: proc(
 
 	if len(iterators) == 0 {
 		r, err = solve_no_iter(s, cur_depth + 1, max_depth, customs, debug)
-		if err != nil {
+		if err == nil {
 			r = strip_zeros(r)
 		}
 		return r, err
