@@ -18,7 +18,7 @@ Config :: struct {
 	key_wait_time, key_repeat_time, error_wait_time:                      f32,
 	blink_time:                                                           f32,
 	background_color, input_color, func_color, result_color, error_color: rl.Color,
-	max_depth:                                                            i32,
+	max_depth:                                                            i32, // Max depth used for functions calling functions, or consts calling consts
 }
 
 get_config_file_path :: proc(file: string) -> (p: string, ok: bool) {

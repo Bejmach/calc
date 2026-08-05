@@ -24,9 +24,9 @@ print_help :: proc() {
 		"Options:",
 		"-h, --help                     Prints this message",
 		"-d, --debug                    Prints debug messages",
-		"-H, --headless \"<func>\"	       Runs program in headless mode",
+		"-H, --headless <func>	        Runs program in headless mode",
 		"-p, --path                     Prints filepath, that is expected for configuration",
-		"-c, --copy                     Copies result to clipboard (works for some setups, exeptions: wayland)",
+		"-nc, --no-copy                 Disables copying to clipboard, and prints output instead",
 	}
 
 	for line in print_arr {
@@ -63,7 +63,7 @@ main :: proc() {
 	headless := false
 	h_func := ""
 	debug := false
-	os_copy := false
+	os_copy := true
 
 	for cur_arg := 1; cur_arg < len(args); cur_arg += 1 {
 		arg := args[cur_arg]
@@ -87,31 +87,31 @@ main :: proc() {
 				fmt.println("Example usage: calc -h \"2+2\"")
 				return
 			}
-		case "-c", "--copy":
-			os_copy = true
+		case "-nc", "--no-copy":
+			os_copy = false
 		case:
 			fmt.printfln("Option %s is not supported", arg)
 		}
 	}
 
 	c: Config = Config {
-		30,
-		false,
-		800,
-		200,
-		40,
-		20,
-		20,
-		0.45,
-		0.05,
-		0.5,
-		0.33,
-		{0, 0, 0, 255},
-		{255, 255, 255, 255},
-		{0, 0, 0, 255},
-		{255, 255, 255, 255},
-		{255, 0, 0, 255},
-		100,
+		30, //fps
+		false, //vsync
+		800, //width
+		200, //height
+		40, //func font size
+		20, //result font size
+		20, //err font size
+		0.45, //key wait time
+		0.05, //key repeat time
+		0.5, //error wait time
+		0.33, //blink time
+		{0, 0, 0, 255}, //background color
+		{255, 255, 255, 255}, //input box color
+		{0, 0, 0, 255}, //func color
+		{255, 255, 255, 255}, //result tolor
+		{255, 0, 0, 255}, //error color
+		100, //max depth
 	}
 
 	conf_file, conf_ok := get_config_file_path("calc.ini")
@@ -154,6 +154,14 @@ run_headless :: proc(func: string, customs: ^CustomData, config: ^Config, debug 
 	}
 }
 
+wrap_raylib_paste :: proc() -> string {
+	return string(rl.GetClipboardText())
+}
+
+wrap_raylib_copy :: proc(s: string) {
+	rl.SetClipboardText(strings.clone_to_cstring(s, context.temp_allocator))
+}
+
 run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug := false) {
 	// Default config
 
@@ -165,6 +173,9 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 
 	edit_text := editor.editor_make()
 	defer editor.editor_destroy(edit_text)
+	edit_text.get_clipboard = wrap_raylib_paste
+	edit_text.set_clipboard = wrap_raylib_copy
+
 	parsed_func: string
 
 	exitWindowRequested: bool = false
@@ -223,10 +234,18 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 		}
 
 		if rl.IsKeyPressed(.LEFT) {
-			if rl.IsKeyDown(.LEFT_CONTROL) {
-				editor.editor_command(edit_text, .Word_Left)
+			if rl.IsKeyDown(.LEFT_SHIFT) {
+				if rl.IsKeyDown(.LEFT_CONTROL) {
+					editor.editor_command(edit_text, .Select_Word_Left)
+				} else {
+					editor.editor_command(edit_text, .Select_Left)
+				}
 			} else {
-				editor.editor_command(edit_text, .Left)
+				if rl.IsKeyDown(.LEFT_CONTROL) {
+					editor.editor_command(edit_text, .Word_Left)
+				} else {
+					editor.editor_command(edit_text, .Left)
+				}
 			}
 
 			scope_start, scope_end = find_cur_scope_range(
@@ -236,10 +255,18 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 			measured_text = parsed_func[0:edit_text.buffer.gap_start]
 		}
 		if rl.IsKeyPressed(.RIGHT) {
-			if rl.IsKeyDown(.LEFT_CONTROL) {
-				editor.editor_command(edit_text, .Word_Right)
+			if rl.IsKeyDown(.LEFT_SHIFT) {
+				if rl.IsKeyDown(.LEFT_CONTROL) {
+					editor.editor_command(edit_text, .Select_Word_Right)
+				} else {
+					editor.editor_command(edit_text, .Select_Right)
+				}
 			} else {
-				editor.editor_command(edit_text, .Right)
+				if rl.IsKeyDown(.LEFT_CONTROL) {
+					editor.editor_command(edit_text, .Word_Right)
+				} else {
+					editor.editor_command(edit_text, .Right)
+				}
 			}
 
 
@@ -288,10 +315,41 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 			//fmt.println(result)
 		}
 
+		if rl.IsKeyPressed(.C) {
+			if rl.IsKeyDown(.LEFT_CONTROL) {
+				editor.editor_command(edit_text, .Copy)
+			}
+		}
+
+		if rl.IsKeyPressed(.X) {
+			if rl.IsKeyDown(.LEFT_CONTROL) {
+				editor.editor_command(edit_text, .Cut)
+
+				free_all(context.temp_allocator)
+
+				parsed_func = editor.editor_return(edit_text, context.temp_allocator)
+				scope_start, scope_end = find_cur_scope_range(
+					parsed_func,
+					edit_text.buffer.gap_start - 1,
+				)
+
+				f_clone := strings.clone(parsed_func)
+				defer delete(f_clone)
+				all: bool
+
+				result, err = solve(f_clone, config.max_depth, customs, debug)
+
+				//fmt.println(result)
+				if err == nil {
+					result = strip_zeros(result)
+				}
+				measured_text = parsed_func[0:edit_text.buffer.gap_start]
+			}
+		}
+
 		if rl.IsKeyPressed(.V) {
 			if rl.IsKeyDown(.LEFT_CONTROL) {
-				paste := string(rl.GetClipboardText())
-				editor.editor_write(edit_text, paste)
+				editor.editor_command(edit_text, .Paste)
 
 				free_all(context.temp_allocator)
 
@@ -422,6 +480,44 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 		rl.ClearBackground(config.background_color)
 
 		rl.DrawRectangleRec(text_box, config.input_color)
+
+		if edit_text.selection[0] != edit_text.selection[1] {
+			start: int
+			end: int
+
+			if edit_text.selection[0] < edit_text.selection[1] {
+				start = edit_text.selection[0]
+				end = edit_text.selection[1]
+			} else {
+				start = edit_text.selection[1]
+				end = edit_text.selection[0]
+			}
+
+			offset_measure: cstring = strings.clone_to_cstring(parsed_func[0:start])
+			defer delete(offset_measure)
+			cstr_measured: cstring = strings.clone_to_cstring(parsed_func[start:end])
+			defer delete(cstr_measured)
+
+			offset_x := rl.MeasureText(offset_measure, config.func_font_size) + 3
+
+			if start != 0 {
+				offset_x += 4
+			}
+
+			length := rl.MeasureText(cstr_measured, config.func_font_size) + 4
+
+			rl.DrawRectangle(
+				i32(text_box.x) + offset_x,
+				i32(text_box.y + 4),
+				length,
+				i32(text_box.height - 8),
+				{0, 0, 255, 255},
+			)
+
+
+		}
+
+
 		rl.DrawText(
 			strings.clone_to_cstring(parsed_func, context.temp_allocator),
 			i32(text_box.x) + 5,
