@@ -5,6 +5,10 @@ calculator with raylib gui
 correctly handles order of operations and allows functions and constants like
 sin(x), pow(x, y), PI, TAN
 
+Iterators <x, y> + z => <x+z, y+z>
+
+custom functions and consts from configuration file
+
 because of the limitations of odin language, which lack in decimal type, the
 calculator works on f64 which can produce floating point error when number is
 longer than ~15 digits
@@ -43,14 +47,14 @@ output
 
 ## Additional info
 
-Copying with `--copy` works, but how it work is dependent on system
-implementation. For example, wayland(linux compositor) copies for the duration
-of the program that called it, so wayland requires additional script to handle
-copying output
+If program does not copy result to clipboard, use `--no-copy` + make external
+script to copy output. Copying is dependent on system implementation, so for
+example wayland will copy for the duration of window, which closes right after
+copying.
 
-If cpu usage is high, try turning on vsync, from config. For some reason
-on my setup (linux, nixos, hyprland) it takes whole cpu thread regardless of
-fps, and with vsync it takes barely anything
+If cpu usage is high, try turning on vsync, from config. For some reason on my
+setup (linux, nixos, hyprland) it takes whole cpu thread regardless of fps, and
+with vsync it takes barely anything
 
 I will write documentation soon
 
