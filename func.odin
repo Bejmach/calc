@@ -237,7 +237,7 @@ func_elim :: proc(value, min, max: f64) -> (result: f64, err: ^Err) {
 		return value, nil
 	}
 	return 0, new_err(
-		fmt.tprintf("number %s not in range %f..=%s", value, min, max),
+		fmt.tprintf("number %f not in range %f..=%f", value, min, max),
 		context.temp_allocator,
 	)
 }

@@ -462,7 +462,7 @@ run_gui :: proc(customs: ^CustomData, config: ^Config, os_copy := false, debug :
 		}
 
 		if rl.IsKeyPressed(.ENTER) {
-			if err != nil {
+			if err == nil {
 				if os_copy {
 					clone := strings.clone_to_cstring(result, context.temp_allocator)
 					rl.SetClipboardText(clone)
